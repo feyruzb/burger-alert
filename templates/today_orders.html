@@ -32,10 +32,9 @@
     <div class="phone-section-label">🍔 DINE-IN</div>
     <div class="phone-list">
       {% for uo in dinein_orders %}
-      <div class="phone-row{% if loop.index is odd %} phone-row-alt{% endif %}" data-name="{{ uo.name }}">
+      <div class="phone-row{% if loop.index is odd %} phone-row-alt{% endif %}" data-name="{{ uo.name }}"{% if uo.seats %} data-seats="{{ uo.seats }}"{% endif %}>
         <span class="phone-num">{{ loop.index }}.</span>
         <span class="phone-name">{{ uo.name }}</span>
-        <span class="phone-sep">→</span>
         <span class="phone-order">{{ uo.order }}</span>
         <div class="phone-row-actions">
           <button type="button" class="edit-btn" onclick="openEditModal('{{ uo.name }}', this)" aria-label="Edit order for {{ uo.name }}">
@@ -61,10 +60,9 @@
     <div class="phone-section-label">📦 TAKEOUT</div>
     <div class="phone-list">
       {% for uo in takeout_orders %}
-      <div class="phone-row{% if loop.index is odd %} phone-row-alt{% endif %}" data-name="{{ uo.name }}">
+      <div class="phone-row{% if loop.index is odd %} phone-row-alt{% endif %}" data-name="{{ uo.name }}"{% if uo.seats %} data-seats="{{ uo.seats }}"{% endif %}>
         <span class="phone-num">{{ loop.index }}.</span>
         <span class="phone-name">{{ uo.name }}</span>
-        <span class="phone-sep">→</span>
         <span class="phone-order">{{ uo.order }}</span>
         <div class="phone-row-actions">
           <button type="button" class="edit-btn" onclick="openEditModal('{{ uo.name }}', this)" aria-label="Edit order for {{ uo.name }}">
@@ -128,6 +126,13 @@
         <label class="field-label" for="edit-order-input">Order Description</label>
         <input class="field-input" type="text" id="edit-order-input" maxlength="200" placeholder="Updated order...">
         <span class="char-count"><span id="edit-char-count">0</span> / 200</span>
+      </div>
+      <div class="field" id="edit-seats-field" style="display:none">
+        <label class="field-label" id="edit-seats-label">Free seats for passengers</label>
+        <div class="seat-picker" role="radiogroup" aria-labelledby="edit-seats-label">
+          {% for n in range(1, 7) %}<label><input type="radio" name="edit-seats" value="{{ n }}"><span>{{ n }}</span></label>{% endfor %}
+        </div>
+        <div class="radio-sub">Don't count the driver.</div>
       </div>
       <div style="display:flex;gap:0.75rem;justify-content:flex-end;margin-top:0.5rem">
         <button class="btn-cancel" onclick="closeEditModal()">CANCEL</button>
@@ -206,6 +211,13 @@ function openEditModal(name, btn) {
   var input = document.getElementById('edit-order-input');
   input.value = currentOrder;
   document.getElementById('edit-char-count').textContent = currentOrder.length;
+  var seatsField = document.getElementById('edit-seats-field');
+  if (row.dataset.seats) {
+    var cur = document.querySelector('input[name="edit-seats"][value="' + row.dataset.seats + '"]');
+    if (cur) cur.checked = true;
+    seatsField.style.display = '';
+  }
+  else { seatsField.style.display = 'none'; }
   document.getElementById('edit-save-btn').disabled = false;
   document.getElementById('edit-save-btn').textContent = 'SAVE';
   document.getElementById('edit-modal').classList.remove('hidden');
@@ -230,6 +242,10 @@ document.getElementById('edit-save-btn').addEventListener('click', function() {
   var body = new FormData();
   body.append('name', editName);
   body.append('order', newOrder);
+  var seatsVisible = document.getElementById('edit-seats-field').style.display !== 'none';
+  var checkedSeats = document.querySelector('input[name="edit-seats"]:checked');
+  var newSeats = checkedSeats ? checkedSeats.value : null;
+  if (seatsVisible && newSeats) body.append('seats', newSeats);
   fetch('/orders/edit', {
     method: 'POST',
     headers: { 'X-Requested-With': 'fetch' },
@@ -238,6 +254,9 @@ document.getElementById('edit-save-btn').addEventListener('click', function() {
     if (data.ok) {
       document.querySelectorAll('.phone-row[data-name="' + editName + '"]').forEach(function(row) {
         row.querySelector('.phone-order').textContent = newOrder;
+        if (seatsVisible && newSeats) {
+          row.dataset.seats = newSeats;
+        }
         row.classList.add('phone-row-updated');
         setTimeout(function() { row.classList.remove('phone-row-updated'); }, 600);
       });

@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 app = Flask(__name__)
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///orders.db'
+app.config['SQLALCHEMY_DATABASE_URI'] = getenv('DATABASE_URL', 'sqlite:///orders.db')
 db = SQLAlchemy(app)
 # ordering modes table
 # Has a car and will drive people from office. = 1
@@ -18,7 +18,8 @@ db = SQLAlchemy(app)
 # I will come by myself. = 3
 
 # GLOBAL VARIABLES
-MAX_PASSENGER_CNT = 4
+DEFAULT_SEATS = 4    # passenger seats per car (driver not counted)
+MAX_SEATS_LIMIT = 6  # upper bound a driver may set (7-seater: driver + 6)
 NO_TIME_CONSTRAINT = getenv("NO_TIME_CONSTRAINT") in ["true", "1"]
 APP_VERSION = getenv("APP_VERSION", "v0.0.0")
 
@@ -68,13 +69,15 @@ class UserOrder:
                  order=None,
                  lipoti=None,
                  takeout=None,
-                 t_mode=None):
+                 t_mode=None,
+                 seats=None):
 
         self.name = name
         self.order = order
         self.lipoti = lipoti
         self.takeout = takeout
         self.t_mode = t_mode
+        self.seats = seats
 
 class Orders(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -84,13 +87,16 @@ class Orders(db.Model):
     lipoti = db.Column(db.Integer, nullable=False)
     takeout = db.Column(db.Integer, nullable=False)
     t_mode = db.Column(db.Integer, nullable=False)
+    # Occupiable passenger seats (excludes the driver). Only meaningful when t_mode == 1.
+    seats = db.Column(db.Integer, nullable=False, default=DEFAULT_SEATS,
+                      server_default=str(DEFAULT_SEATS))
 
     date_created = db.Column(db.DateTime, default=datetime.now)
 
     def __repr__(self):
         return '<Order %r>' % self.id
 
-if not Path('instance/orders.db').exists():
+if getenv('DATABASE_URL') or not Path('instance/orders.db').exists():
     with app.app_context():
         db.create_all()
 
@@ -107,6 +113,33 @@ def get_people_with_cars():
         Orders.t_mode == 1
     ).distinct().order_by(Orders.date_created).all()
     return [name[0] for name in names_wc]
+
+def parse_seats(raw):
+    """Parse a seat count from user input, clamped to [1, MAX_SEATS_LIMIT]."""
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_SEATS
+    return max(1, min(MAX_SEATS_LIMIT, value))
+
+def get_driver_seats():
+    """
+    Returns {driver name: available passenger seats} for today's drivers,
+    in order of arrival. Latest submitted value wins if a driver has several rows.
+    """
+    start_of_today = datetime.combine(date.today(), time.min)
+    end_of_today = datetime.combine(date.today(), time.max)
+
+    rows = db.session.query(Orders.name, Orders.seats).filter(
+        Orders.date_created >= start_of_today,
+        Orders.date_created <= end_of_today,
+        Orders.t_mode == 1
+    ).order_by(Orders.date_created).all()
+
+    seats: Dict[str, int] = {}
+    for name, n in rows:
+        seats[name] = n
+    return seats
 
 def get_list_of_lipoti_drivers():
     """
@@ -170,12 +203,18 @@ def submit():
         takeout = 0
         t_mode = request.form.get("mode", 0)
 
+    # available passenger seats (driver excluded); only relevant for drivers
+    seats = parse_seats(request.form.get("seats", DEFAULT_SEATS))
+    if str(t_mode) != "1":
+        seats = DEFAULT_SEATS
+
     order = Orders(name=name,
                    order=order,
                    lipoti_d=lipoti_d,
                    lipoti=lipoti,
                    takeout=takeout,
-                   t_mode=t_mode)
+                   t_mode=t_mode,
+                   seats=seats)
 
     try:
         db.session.add(order)
@@ -236,6 +275,9 @@ def edit_order():
             return render_template("failed.html", active_page='orders')
         # Update first order, delete the rest (squash into one)
         orders[0].order = new_order
+        # seats can only be changed for drivers
+        if "seats" in request.form and orders[0].t_mode == 1:
+            orders[0].seats = parse_seats(request.form.get("seats"))
         for extra in orders[1:]:
             db.session.delete(extra)
         db.session.commit()
@@ -255,7 +297,9 @@ def return_todays_orders():
     start_of_today = datetime.combine(today, time.min)
     end_of_today = datetime.combine(today, time.max)
     # limit of people that can go by cars
-    top_limit = len(get_people_with_cars()) * 5
+    # each driver contributes their own seat plus their passenger seats
+    driver_seats = get_driver_seats()
+    top_limit = sum(n + 1 for n in driver_seats.values())
 
     orders = Orders.query.filter(
         and_(
@@ -276,7 +320,8 @@ def return_todays_orders():
                 name=order.name,
                 order=squash_orders(order.name),
                 takeout=order.takeout,
-                t_mode=order.t_mode
+                t_mode=order.t_mode,
+                seats=driver_seats.get(order.name)
             )
             users_orders.append(user_order)
 
@@ -304,7 +349,8 @@ def return_car_distribution():
 
     lipoti_drivers = get_list_of_lipoti_drivers()
 
-    people_with_cars = get_people_with_cars()
+    driver_seats = get_driver_seats()
+    people_with_cars = list(driver_seats)
 
     names_nc = db.session.query(Orders.name).filter(
         Orders.date_created >= start_of_today,
@@ -345,7 +391,7 @@ def return_car_distribution():
 
         for walker in lipoti_passengers:
             for driver in people_with_cars:
-                if driver in lipoti_driver_set and len(list_of_distributes[driver]) < MAX_PASSENGER_CNT:
+                if driver in lipoti_driver_set and len(list_of_distributes[driver]) < driver_seats[driver]:
                     if walker not in list_of_distributes[driver]:
                         list_of_distributes[driver].append(walker)
                     break
@@ -362,7 +408,7 @@ def return_car_distribution():
             got_place = False
             for _ in range(len(people_with_cars)):
                 driver = people_with_cars[driver_cnt]
-                if len(list_of_distributes[driver]) < MAX_PASSENGER_CNT:
+                if len(list_of_distributes[driver]) < driver_seats[driver]:
                     list_of_distributes[driver].append(walker)
                     already_assigned.add(walker)
                     got_place = True
@@ -381,14 +427,14 @@ def return_car_distribution():
                             list_of_extra=list_of_extra,
                             names_self_passengers=names_self_passengers,
                             lipoti_drivers=lipoti_drivers,
-                            max_passenger_cnt=MAX_PASSENGER_CNT,
+                            seats=driver_seats,
                             active_page='cars')
     return render_template("car_distribution.html",
                             list_of_distributes=[],
                             list_of_extra=[],
                             names_self_passengers=[],
                             lipoti_drivers=[],
-                            max_passenger_cnt=MAX_PASSENGER_CNT,
+                            seats={},
                             active_page='cars')
 
 if __name__ == "__main__":
