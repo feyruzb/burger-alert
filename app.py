@@ -19,7 +19,7 @@ db = SQLAlchemy(app)
 
 # GLOBAL VARIABLES
 DEFAULT_SEATS = 4    # passenger seats per car (driver not counted)
-MAX_SEATS_LIMIT = 8  # upper bound a driver may set
+MAX_SEATS_LIMIT = 6  # upper bound a driver may set (7-seater: driver + 6)
 NO_TIME_CONSTRAINT = getenv("NO_TIME_CONSTRAINT") in ["true", "1"]
 APP_VERSION = getenv("APP_VERSION", "v0.0.0")
 

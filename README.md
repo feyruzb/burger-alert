@@ -68,6 +68,7 @@ flask --app app run --debug
 
 - Ordering opens **daily** at **00:01** and closes at **11:05**
 - Late orders (after 11:05) show a warning but can still be submitted
-- Dine-in capacity is limited by available drivers × 5 seats
+- Drivers set how many passenger seats are free (1–6, driver not counted; default 4) and can edit it later from Today's Orders
+- Dine-in capacity is limited by the sum of each driver's free seats plus the driver
 - Overflow dine-in orders get bumped to takeout
 - LIPÓTI Bakery passengers get priority seating with LIPÓTI drivers

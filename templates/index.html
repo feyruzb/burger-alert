@@ -115,6 +115,18 @@
           </div>
         </div>
 
+        <div class="collapsible" id="seats-section" style="padding-top:1rem">
+          <div class="field">
+            <label class="field-label" id="seats-label">Free seats for passengers</label>
+            <div class="seat-picker" role="radiogroup" aria-labelledby="seats-label">
+              {% for n in range(1, 7) %}
+              <label><input type="radio" name="seats" value="{{ n }}"{% if n == 4 %} checked{% endif %} disabled><span>{{ n }}</span></label>
+              {% endfor %}
+            </div>
+            <div class="radio-sub">Don't count yourself. A 2-seater → 1, a 7-seater → 6.</div>
+          </div>
+        </div>
+
         <div class="collapsible" id="lipoti-section" style="padding-top:1rem">
           <div class="field">
             <label class="field-label">LIPÓTI Bakery Stop</label>
@@ -202,6 +214,9 @@ var modeRadios = document.querySelectorAll('input[name="mode"]');
 var transportSection = document.getElementById('transport-section');
 var lipotiDriverSection = document.getElementById('lipoti-driver-section');
 var lipotiSection = document.getElementById('lipoti-section');
+var seatsSection = document.getElementById('seats-section');
+var seatsInputs = document.querySelectorAll('input[name="seats"]');
+function setSeatsEnabled(on) { seatsInputs.forEach(function(i) { i.disabled = !on; }); }
 
 takeoutRadios.forEach(function(r) {
   r.addEventListener('change', function() {
@@ -209,6 +224,8 @@ takeoutRadios.forEach(function(r) {
     transportSection.classList.toggle('open', dinein);
     if (!dinein) {
       lipotiDriverSection.classList.remove('open');
+      seatsSection.classList.remove('open');
+      setSeatsEnabled(false);
       lipotiSection.classList.remove('open');
       modeRadios.forEach(function(m) { m.checked = false; m.closest('.radio-option').classList.remove('selected'); });
       document.querySelectorAll('input[name="lipoti_d"],input[name="lipoti"]').forEach(function(m) { m.checked = false; m.closest('.radio-option').classList.remove('selected'); });
@@ -220,6 +237,8 @@ modeRadios.forEach(function(r) {
   r.addEventListener('change', function() {
     lipotiDriverSection.classList.toggle('open', this.value === '1');
     lipotiSection.classList.toggle('open', this.value === '2');
+    seatsSection.classList.toggle('open', this.value === '1');
+    setSeatsEnabled(this.value === '1');
     if (this.value !== '1') document.querySelectorAll('input[name="lipoti_d"]').forEach(function(m) { m.checked = false; m.closest('.radio-option').classList.remove('selected'); });
     if (this.value !== '2') document.querySelectorAll('input[name="lipoti"]').forEach(function(m) { m.checked = false; m.closest('.radio-option').classList.remove('selected'); });
   });

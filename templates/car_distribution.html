@@ -23,7 +23,7 @@
           <span>🚗</span>
           <span class="car-driver">{{ driver }}</span>
           {% if driver in lipoti_drivers %}<span class="car-lipoti-tag">LIPÓTI</span>{% endif %}
-          <span class="car-capacity-text">{{ passengers|length }}/{{ max_passenger_cnt }}</span>
+          <span class="car-capacity-text">{{ passengers|length }}/{{ seats[driver] }}</span>
         </div>
         <div class="car-passengers">
           {% for p in passengers %}
@@ -35,7 +35,7 @@
         <!-- Seat grid -->
         <div class="seat-grid">
           <div class="seat {% if driver in lipoti_drivers %}driver-lipoti{% else %}driver{% endif %}" title="Driver: {{ driver }}">{{ driver[0] }}</div>
-          {% for i in range(max_passenger_cnt) %}
+          {% for i in range(seats[driver]) %}
             {% if i < passengers|length %}
               <div class="seat filled" title="{{ passengers[i] }}">{{ passengers[i][0] }}</div>
             {% else %}
